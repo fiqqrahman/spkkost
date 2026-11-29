@@ -52,7 +52,7 @@ class Booking extends BaseController
         // Aturan validasi input formulir booking
         $rules = [
             'kost_id'        => 'required|numeric',
-            'occupant_count' => 'required|numeric|greater_than[0]',
+            'occupant_count' => 'required|numeric|greater_than[0]|less_than_equal_to[5]',
             'campus_name'    => 'required|min_length[3]|max_length[150]',
             'identity_doc'   => [
                 'rules' => $documentRules,
@@ -78,7 +78,7 @@ class Booking extends BaseController
 
         // Check ketersediaan unit kost dari database
         $kost = $this->kostModel->find($kostId);
-        if (!$kost || (isset($kost['is_full']) && (int)$kost['is_full'] === 1)) {
+        if (!$kost || (int)($kost['is_active'] ?? 0) !== 1 || (int)($kost['is_full'] ?? 0) === 1) {
             return redirect()->back()->with('error', 'Maaf, unit kost ini sedang penuh atau tidak menerima hunian baru.');
         }
 
@@ -89,16 +89,56 @@ class Booking extends BaseController
 
         $uploadDirectory = WRITEPATH . 'uploads/identities/';
         try {
-            $this->uploadFileManager->storeWithTransaction($docFile, $uploadDirectory, $this->db, fn(string $docName) => $this->bookingModel->insert([
-                'user_id'        => $userId,
-                'kost_id'        => $kostId,
-                'occupant_count' => $occupants,
-                'campus_name'    => $campus,
-                'identity_doc'   => $docName,
-                'status'         => 'pending',
-            ]));
+            $this->uploadFileManager->storeWithTransaction(
+                $docFile,
+                $uploadDirectory,
+                $this->db,
+                function (string $docName) use ($userId, $kostId, $occupants, $campus): int|false {
+                    $lockedKost = $this->db->query(
+                        'SELECT id, is_active, is_full, total_rooms FROM kosts WHERE id = ? FOR UPDATE',
+                        [$kostId],
+                    )->getRowArray();
+                    if (! $lockedKost || (int)$lockedKost['is_active'] !== 1 || (int)$lockedKost['is_full'] === 1) {
+                        throw new \RuntimeException('KOST_UNAVAILABLE');
+                    }
+
+                    $occupiedRooms = (int)$this->db->table('bookings')
+                        ->where('kost_id', $kostId)
+                        ->whereIn('status', ['approved', 'termination_requested'])
+                        ->countAllResults();
+                    if ($occupiedRooms >= (int)($lockedKost['total_rooms'] ?? 1)) {
+                        throw new \RuntimeException('KOST_UNAVAILABLE');
+                    }
+
+                    $existingBooking = $this->db->table('bookings')
+                        ->where('user_id', $userId)
+                        ->where('kost_id', $kostId)
+                        ->whereIn('status', ['pending', 'approved', 'termination_requested'])
+                        ->get()
+                        ->getRowArray();
+                    if ($existingBooking) {
+                        throw new \RuntimeException('DUPLICATE_ACTIVE_BOOKING');
+                    }
+
+                    return $this->bookingModel->insert([
+                        'user_id'        => $userId,
+                        'kost_id'        => $kostId,
+                        'occupant_count' => $occupants,
+                        'campus_name'    => $campus,
+                        'identity_doc'   => $docName,
+                        'status'         => 'pending',
+                    ]);
+                },
+            );
         } catch (Throwable $exception) {
             log_message('error', 'Booking submission failed: {message}', ['message' => $exception->getMessage()]);
+
+            if ($exception->getMessage() === 'KOST_UNAVAILABLE') {
+                return redirect()->back()->withInput()->with('error', 'Maaf, unit kost ini sudah penuh atau tidak lagi menerima pengajuan.');
+            }
+            if ($exception->getMessage() === 'DUPLICATE_ACTIVE_BOOKING') {
+                return redirect()->back()->withInput()->with('error', 'Anda sudah memiliki pengajuan aktif untuk kost ini.');
+            }
 
             return redirect()->back()->withInput()->with('error', 'Pengajuan booking gagal disimpan. Silakan coba lagi.');
         }

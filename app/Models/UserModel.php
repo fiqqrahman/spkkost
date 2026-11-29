@@ -8,6 +8,6 @@ class UserModel extends Model
 {
     protected $table            = 'users';
     protected $primaryKey       = 'id';
-    protected $allowedFields    = ['username', 'email', 'password', 'role', 'created_at'];
+    protected $allowedFields    = ['username', 'email', 'password', 'role', 'must_change_password', 'created_at'];
     protected $useTimestamps     = false;
 }

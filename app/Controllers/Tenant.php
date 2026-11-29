@@ -43,28 +43,36 @@ class Tenant extends BaseController
         $userId = (int)session()->get('user_id');
 
         // Ambil daftar booking aktif milik penyewa
-        $myBookings = $this->db->table('bookings')
+        $myBookings = $this->bookingModel
             ->select('bookings.*, kosts.name as kost_name, kosts.price as kost_price, kosts.image as kost_image')
             ->join('kosts', 'kosts.id = bookings.kost_id')
             ->where('bookings.user_id', $userId)
             ->whereNotIn('bookings.status', ['terminated', 'rejected'])
             ->orderBy('bookings.id', 'DESC')
-            ->get()
-            ->getResultArray();
+            ->paginate(10, 'tenantBookings');
+        $bookingPager = $this->bookingModel->pager;
 
-        // Ambil riwayat pembayaran untuk tiap booking
-        foreach ($myBookings as &$b) {
-            $bId = (int)$b['id'];
-            $b['payments'] = $this->paymentModel
-                ->where('booking_id', $bId)
+        // Ambil semua pembayaran dalam satu query, lalu petakan per booking.
+        $bookingIds = array_map('intval', array_column($myBookings, 'id'));
+        $paymentsByBooking = [];
+        if ($bookingIds !== []) {
+            $payments = $this->paymentModel
+                ->whereIn('booking_id', $bookingIds)
                 ->orderBy('id', 'DESC')
                 ->findAll();
+            foreach ($payments as $payment) {
+                $paymentsByBooking[(int)$payment['booking_id']][] = $payment;
+            }
+        }
+        foreach ($myBookings as &$b) {
+            $b['payments'] = $paymentsByBooking[(int)$b['id']] ?? [];
         }
         unset($b);
 
         // Rendisi view dashboard penyewa membawa data pemesanan
         return view('tenant_dashboard', [
-            'myBookings' => $myBookings
+            'myBookings' => $myBookings,
+            'bookingPager' => $bookingPager,
         ]);
     }
 
@@ -88,11 +96,34 @@ class Tenant extends BaseController
         $userId    = (int)session()->get('user_id');
         $bookingId = (int)$this->request->getPost('booking_id');
         $amount    = (float)$this->request->getPost('amount');
+        $periodMonth = $this->request->getPost('period_month');
+        if (! is_string($periodMonth) || ! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $periodMonth)) {
+            return redirect()->back()->withInput()->with('error', 'Pilih periode tagihan dengan format bulan dan tahun yang valid.');
+        }
+        if ($periodMonth > date('Y-m')) {
+            return redirect()->back()->withInput()->with('error', 'Periode pembayaran tidak boleh berada di masa depan.');
+        }
 
         // Tangkap data dari request POST
         $booking = $this->bookingModel->where('id', $bookingId)->where('user_id', $userId)->first();
         if (!$booking || $booking['status'] !== 'approved') {
             return redirect()->back()->with('error', 'Transaksi pembayaran tidak valid atau booking belum disetujui.');
+        }
+        if ($amount > (float)$this->db->table('kosts')->select('price')->where('id', $booking['kost_id'])->get()->getRow()->price) {
+            return redirect()->back()->withInput()->with('error', 'Nominal pembayaran tidak boleh melebihi tarif sewa satu bulan.');
+        }
+        $monthlyRent = (float)$this->db->table('kosts')->select('price')->where('id', $booking['kost_id'])->get()->getRow()->price;
+        $billingState = $this->db->query(
+            "SELECT COALESCE(SUM(CASE WHEN status = 'verified' THEN amount ELSE 0 END), 0) AS paid_amount,
+                    COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_count
+             FROM payments WHERE booking_id = ? AND period_month = ?",
+            [$bookingId, $periodMonth],
+        )->getRowArray();
+        if ((int)$billingState['pending_count'] > 0) {
+            return redirect()->back()->with('error', 'Bukti pembayaran periode ini masih menunggu verifikasi.');
+        }
+        if ((float)$billingState['paid_amount'] + $amount > $monthlyRent) {
+            return redirect()->back()->withInput()->with('error', 'Total pembayaran periode ini tidak boleh melebihi tarif sewa bulanan.');
         }
 
         // Memproses pengungahan file bukti bayar
@@ -103,15 +134,49 @@ class Tenant extends BaseController
 
         $uploadDirectory = WRITEPATH . 'uploads/payments/';
         try {
-            $this->uploadFileManager->storeWithTransaction($file, $uploadDirectory, $this->db, fn (string $fileName) => $this->paymentModel->insert([
-                'booking_id'   => $bookingId,
-                'amount'       => $amount,
-                'proof_image'  => $fileName,
-                'payment_date' => date('Y-m-d H:i:s'),
-                'status'       => 'pending',
-            ]));
+            $this->uploadFileManager->storeWithTransaction(
+                $file,
+                $uploadDirectory,
+                $this->db,
+                function (string $fileName) use ($userId, $bookingId, $amount, $periodMonth, $monthlyRent): int|false {
+                    $lockedBooking = $this->db->query(
+                        'SELECT id FROM bookings WHERE id = ? AND user_id = ? AND status = ? FOR UPDATE',
+                        [$bookingId, $userId, 'approved'],
+                    )->getRowArray();
+                    if (! $lockedBooking) {
+                        throw new \RuntimeException('BOOKING_NOT_PAYABLE');
+                    }
+
+                    $state = $this->db->query(
+                        "SELECT COALESCE(SUM(CASE WHEN status = 'verified' THEN amount ELSE 0 END), 0) AS paid_amount,
+                                COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_count
+                         FROM payments WHERE booking_id = ? AND period_month = ?",
+                        [$bookingId, $periodMonth],
+                    )->getRowArray();
+                    if ((int)$state['pending_count'] > 0 || (float)$state['paid_amount'] + $amount > $monthlyRent) {
+                        throw new \RuntimeException('PAYMENT_PERIOD_LIMIT');
+                    }
+
+                    return $this->paymentModel->insert([
+                        'booking_id'   => $bookingId,
+                        'invoice_code' => 'INV-' . date('Ym') . '-' . strtoupper(bin2hex(random_bytes(4))),
+                        'period_month' => $periodMonth,
+                        'amount'       => $amount,
+                        'proof_image'  => $fileName,
+                        'payment_date' => date('Y-m-d H:i:s'),
+                        'status'       => 'pending',
+                    ]);
+                },
+            );
         } catch (Throwable $exception) {
             log_message('error', 'Payment upload failed: {message}', ['message' => $exception->getMessage()]);
+
+            if ($exception->getMessage() === 'PAYMENT_PERIOD_LIMIT') {
+                return redirect()->back()->with('error', 'Pembayaran periode ini masih diproses atau jumlahnya melebihi sisa tagihan.');
+            }
+            if ($exception->getMessage() === 'BOOKING_NOT_PAYABLE') {
+                return redirect()->back()->with('error', 'Booking sudah tidak aktif untuk pengajuan pembayaran.');
+            }
 
             return redirect()->back()->withInput()->with('error', 'Pembayaran gagal disimpan. Silakan coba lagi.');
         }
@@ -155,8 +220,13 @@ class Tenant extends BaseController
         }
 
         try {
-            if ($this->bookingModel->update($bookingId, $transition) === false) {
-                throw new \RuntimeException('Could not update the booking record.');
+            $updated = $this->db->table('bookings')
+                ->where('id', $bookingId)
+                ->where('user_id', $userId)
+                ->where('status', 'approved')
+                ->update($transition);
+            if (! $updated || $this->db->affectedRows() !== 1) {
+                throw new \RuntimeException('The booking state changed before the termination request was saved.');
             }
         } catch (Throwable $exception) {
             log_message('error', 'Termination request failed: {message}', ['message' => $exception->getMessage()]);

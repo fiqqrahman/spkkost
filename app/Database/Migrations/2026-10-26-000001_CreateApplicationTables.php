@@ -7,13 +7,19 @@ use CodeIgniter\Database\RawSql;
 use RuntimeException;
 
 /**
- * Creates the application schema and the database-backed session table.
- * Run this migration against a fresh database. It does not import legacy data.
+ * Creates a fresh application schema or adopts a complete existing one.
+ * Existing application data is never replaced by this baseline migration.
  */
 class CreateApplicationTables extends Migration
 {
+    private const OWNERSHIP_TABLE = 'ci_migration_ownership';
+
     public function up(): void
     {
+        if ($this->hasCompleteExistingSchema()) {
+            return;
+        }
+
         $this->assertFreshDatabase();
 
         $this->createUsersTable();
@@ -25,6 +31,44 @@ class CreateApplicationTables extends Migration
         $this->createBookingsTable();
         $this->createPaymentsTable();
         $this->createSessionsTable();
+
+        $this->forge->addField([
+            'version' => ['type' => 'VARCHAR', 'constraint' => 255],
+        ]);
+        $this->forge->addKey('version', true);
+        $this->forge->createTable(self::OWNERSHIP_TABLE, true);
+        $this->db->table(self::OWNERSHIP_TABLE)->insert(['version' => '2026-10-26-000001']);
+    }
+
+    /** Adopt only a complete schema that already contains the core application data. */
+    private function hasCompleteExistingSchema(): bool
+    {
+        $tables = [
+            'users', 'campuses', 'criterias', 'features', 'kosts',
+            'kost_features', 'bookings', 'payments', 'ci_sessions',
+        ];
+        $existing = array_values(array_filter($tables, fn (string $table): bool => $this->db->tableExists($table)));
+        if ($existing === []) {
+            return false;
+        }
+        if (count($existing) !== count($tables)) {
+            return false;
+        }
+
+        foreach ([
+            'users' => ['id', 'role', 'password'],
+            'kosts' => ['id', 'user_id', 'is_full'],
+            'bookings' => ['id', 'kost_id', 'status', 'occupant_count'],
+            'payments' => ['id', 'booking_id', 'amount', 'status'],
+        ] as $table => $fields) {
+            foreach ($fields as $field) {
+                if (! $this->db->fieldExists($field, $table)) {
+                    throw new RuntimeException("Existing application schema is incomplete: {$table}.{$field} is missing.");
+                }
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -60,7 +104,15 @@ class CreateApplicationTables extends Migration
 
     public function down(): void
     {
+        // The baseline may have been adopted from a database with user data.
+        // Only remove tables when this migration created and marked ownership.
+        if (! $this->db->tableExists(self::OWNERSHIP_TABLE)
+            || ! $this->db->table(self::OWNERSHIP_TABLE)->where('version', '2026-10-26-000001')->countAllResults()) {
+            return;
+        }
+
         foreach ([
+            self::OWNERSHIP_TABLE,
             'ci_sessions',
             'payments',
             'bookings',

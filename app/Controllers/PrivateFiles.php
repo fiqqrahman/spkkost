@@ -28,6 +28,38 @@ final class PrivateFiles extends BaseController
         return $this->ownerIdentityFile($bookingId, true);
     }
 
+    public function tenantIdentity(int $bookingId): ResponseInterface
+    {
+        return $this->tenantIdentityFile($bookingId, false);
+    }
+
+    public function tenantIdentityPreview(int $bookingId): ResponseInterface
+    {
+        return $this->tenantIdentityFile($bookingId, true);
+    }
+
+    private function tenantIdentityFile(int $bookingId, bool $inline): ResponseInterface
+    {
+        if (session()->get('role') !== 'tenant') {
+            return $this->notFound();
+        }
+
+        $row = $this->db->table('bookings')
+            ->select('identity_doc')
+            ->where('id', $bookingId)
+            ->where('user_id', (int) session()->get('user_id'))
+            ->get()
+            ->getRowArray();
+
+        return $this->servePrivateFile(
+            $row['identity_doc'] ?? null,
+            WRITEPATH . 'uploads/identities/',
+            ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp', 'pdf' => 'application/pdf'],
+            'identity-document',
+            $inline,
+        );
+    }
+
     private function ownerIdentityFile(int $bookingId, bool $inline): ResponseInterface
     {
         if (session()->get('role') !== 'owner') {
@@ -53,6 +85,16 @@ final class PrivateFiles extends BaseController
 
     public function ownerPayment(int $paymentId): ResponseInterface
     {
+        return $this->ownerPaymentFile($paymentId, false);
+    }
+
+    public function ownerPaymentPreview(int $paymentId): ResponseInterface
+    {
+        return $this->ownerPaymentFile($paymentId, true);
+    }
+
+    private function ownerPaymentFile(int $paymentId, bool $inline): ResponseInterface
+    {
         if (session()->get('role') !== 'owner') {
             return $this->notFound();
         }
@@ -71,11 +113,21 @@ final class PrivateFiles extends BaseController
             WRITEPATH . 'uploads/payments/',
             ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'],
             'payment-proof',
-            false,
+            $inline,
         );
     }
 
     public function tenantPayment(int $paymentId): ResponseInterface
+    {
+        return $this->tenantPaymentFile($paymentId, false);
+    }
+
+    public function tenantPaymentPreview(int $paymentId): ResponseInterface
+    {
+        return $this->tenantPaymentFile($paymentId, true);
+    }
+
+    private function tenantPaymentFile(int $paymentId, bool $inline): ResponseInterface
     {
         if (session()->get('role') !== 'tenant') {
             return $this->notFound();
@@ -94,7 +146,7 @@ final class PrivateFiles extends BaseController
             WRITEPATH . 'uploads/payments/',
             ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'],
             'payment-proof',
-            false,
+            $inline,
         );
     }
 
@@ -143,6 +195,7 @@ final class PrivateFiles extends BaseController
 
         return $response
             ->setFileName($downloadName . '.' . $extension)
+            ->setHeader('Cache-Control', 'private, no-store')
             ->setHeader('X-Content-Type-Options', 'nosniff');
     }
 

@@ -87,6 +87,10 @@ class Home extends BaseController
             return view('home', [
                 'campuses'          => $campuses,
                 'results'           => [],
+                'mapLocations'      => [],
+                'currentPage'      => 1,
+                'pageCount'         => 1,
+                'totalResults'      => 0,
                 'selectedCampusId'  => $selectedCampusId,
                 'currentCampus'     => $currentCampus,
                 'selectedLifestyle' => $lifestyle
@@ -105,11 +109,37 @@ class Home extends BaseController
         unset($alt);
 
         $finalRankings = (new SawCalculator())->rank($criterias, $alternatives, $weights);
+        $pageSize = 12;
+        $totalResults = count($finalRankings);
+        $pageCount = max(1, (int)ceil($totalResults / $pageSize));
+        $currentPage = filter_var($this->request->getGet('page'), FILTER_VALIDATE_INT);
+        $currentPage = max(1, min($pageCount, $currentPage === false ? 1 : $currentPage));
+        $pageResults = array_slice($finalRankings, ($currentPage - 1) * $pageSize, $pageSize);
+        $mapLocations = array_map(static fn (array $kost): array => [
+            'id' => (int)$kost['id'],
+            'name' => $kost['name'],
+            'price' => (int)$kost['price'],
+            'latitude' => $kost['latitude'],
+            'longitude' => $kost['longitude'],
+            'images' => $kost['images'] ?? [],
+            'feature_names' => $kost['features'] ?? [],
+            'distance' => $kost['distance'],
+            'final_score' => $kost['final_score'],
+            'is_full' => (int)$kost['is_full'],
+            'owner_verification_status' => $kost['owner_verification_status'] ?? 'legacy_review',
+            'total_rooms' => (int)($kost['total_rooms'] ?? 1),
+            'occupied_rooms' => (int)($kost['occupied_rooms'] ?? 0),
+            'available_rooms' => (int)($kost['available_rooms'] ?? 0),
+        ], $finalRankings);
 
         // Render view halaman utama membawa data hasil pemeringkatan SAW
         return view('home', [
             'campuses'          => $campuses,
-            'results'           => $finalRankings,
+            'results'           => $pageResults,
+            'mapLocations'      => $mapLocations,
+            'currentPage'       => $currentPage,
+            'pageCount'         => $pageCount,
+            'totalResults'      => $totalResults,
             'selectedCampusId'  => $selectedCampusId,
             'currentCampus'     => $currentCampus,
             'selectedLifestyle' => $lifestyle

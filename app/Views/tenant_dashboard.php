@@ -19,47 +19,18 @@
 
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased">
 
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-            <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-base shadow-sm">
-                    P
-                </div>
-                <div>
-                    <span class="font-bold text-slate-900 tracking-tight text-base block leading-none">Portal Penyewa Kost</span>
-                    <span class="text-[10px] text-slate-500 font-medium tracking-wider">Dashboard Tenant</span>
-                </div>
-            </div>
-
-            <div class="flex items-center gap-3">
-                <div class="hidden sm:flex items-center gap-2 bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg text-xs">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    <span class="text-slate-700 font-semibold"><?= esc(session()->get('username')) ?></span>
-                    <span class="text-slate-400 font-normal">(<?= esc(session()->get('email')) ?>)</span>
-                </div>
-                <a href="<?= base_url('/') ?>" class="text-xs font-semibold text-slate-700 hover:text-indigo-600 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 px-3.5 py-2 rounded-lg transition">
-                    Beranda Utama
-                </a>
-                <form method="POST" action="<?= base_url('/logout') ?>">
-                    <?= csrf_field() ?>
-                    <button type="submit" class="text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3.5 py-2 rounded-lg transition">
-                        Keluar
-                    </button>
-                </form>
-            </div>
-        </div>
-    </header>
+    <?= view('partials/dashboard_header') ?>
 
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         <?php if (session()->getFlashdata('success')): ?>
             <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm p-4 rounded-xl font-medium flex items-center gap-2">
-                <span>✓</span> <?= session()->getFlashdata('success') ?>
+                <span>✓</span> <?= esc(session()->getFlashdata('success')) ?>
             </div>
         <?php endif; ?>
 
         <?php if (session()->getFlashdata('error')): ?>
             <div class="bg-rose-50 border border-rose-200 text-rose-800 text-sm p-4 rounded-xl font-medium flex items-center gap-2">
-                <span>⚠</span> <?= session()->getFlashdata('error') ?>
+                <span>⚠</span> <?= esc(session()->getFlashdata('error')) ?>
             </div>
         <?php endif; ?>
 
@@ -85,7 +56,7 @@
                     <p class="text-xs text-slate-500">Daftar unit kost yang pernah diajukan</p>
                 </div>
                 <span class="text-xs font-semibold bg-white border border-slate-200 px-3 py-1 rounded-full text-slate-600">
-                    Total: <?= count($myBookings) ?> Pengajuan
+                    Menampilkan <?= count($myBookings) ?> pengajuan
                 </span>
             </div>
 
@@ -113,6 +84,12 @@
                                     <?php else: ?>
                                         <span class="bg-rose-100 text-rose-800 border border-rose-300 px-3 py-1 rounded-full text-xs font-bold">Pengajuan Ditolak</span>
                                     <?php endif; ?>
+                                    <?php if (!empty($b['identity_doc'])): ?>
+                                        <div class="mt-2 flex flex-wrap justify-end gap-2">
+                                            <a href="<?= base_url('tenant/files/booking/' . (int)$b['id'] . '/identity/preview') ?>" target="_blank" rel="noopener" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-100">Lihat identitas</a>
+                                            <a href="<?= base_url('tenant/files/booking/' . (int)$b['id'] . '/identity') ?>" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50">Download identitas</a>
+                                        </div>
+                                    <?php endif; ?>
                                 </div>
                             </div>
 
@@ -126,10 +103,10 @@
                                 <div class="flex items-center justify-between bg-indigo-50/50 border border-indigo-100 p-3 rounded-lg text-xs gap-2">
                                     <span class="text-indigo-900 font-medium">Kamar siap dihuni! Silakan unggah bukti pembayaran awal dan selalu laporkan tagihan bayar untuk periode-periode selanjutnya.</span>
                                     <div class="flex items-center gap-2">
-                                        <button type="button" onclick='openPaymentModal(<?= json_encode($b) ?>)' class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-3.5 py-1.5 rounded-lg transition shadow-xs cursor-pointer">
+                                        <button type="button" data-payment-booking-id="<?= (int)$b['id'] ?>" data-kost-price="<?= esc((string)$b['kost_price'], 'attr') ?>" data-kost-name="<?= esc($b['kost_name'], 'attr') ?>" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-3.5 py-1.5 rounded-lg transition shadow-xs cursor-pointer">
                                             Bayar / Upload Struk
                                         </button>
-                                        <button type="button" onclick='openTerminationModal(<?= json_encode($b) ?>)' class="bg-rose-600 hover:bg-rose-700 text-white font-semibold px-3.5 py-1.5 rounded-lg transition shadow-xs cursor-pointer">
+                                        <button type="button" data-termination-booking-id="<?= (int)$b['id'] ?>" data-kost-name="<?= esc($b['kost_name'], 'attr') ?>" class="bg-rose-600 hover:bg-rose-700 text-white font-semibold px-3.5 py-1.5 rounded-lg transition shadow-xs cursor-pointer">
                                             Ajukan Berhenti
                                         </button>
                                     </div>
@@ -144,6 +121,7 @@
                                             <thead class="bg-slate-100 text-slate-600 font-semibold border-b border-slate-200">
                                                 <tr>
                                                     <th class="px-4 py-2">Tanggal Upload</th>
+                                                    <th class="px-4 py-2">Periode</th>
                                                     <th class="px-4 py-2 text-right">Nominal Bayar</th>
                                                     <th class="px-4 py-2 text-center">Berkas Struk</th>
                                                     <th class="px-4 py-2 text-center">Status Verifikasi</th>
@@ -153,11 +131,17 @@
                                                 <?php foreach ($b['payments'] as $p): ?>
                                                     <tr>
                                                         <td class="px-4 py-2 text-slate-600"><?= esc($p['payment_date']) ?></td>
+                                                        <td class="px-4 py-2 text-slate-600"><?= esc($p['period_month'] ?? 'Data lama') ?></td>
                                                         <td class="px-4 py-2 text-right font-bold text-slate-800">Rp <?= number_format($p['amount'], 0, ',', '.') ?></td>
                                                         <td class="px-4 py-2 text-center">
-                                                            <a href="<?= base_url('tenant/files/payment/' . (int)$p['id']) ?>" class="text-indigo-600 underline font-semibold">
-                                                                Lihat Resi
-                                                            </a>
+                                                            <?php if (!empty($p['proof_image'])): ?>
+                                                                <div class="flex flex-wrap items-center justify-center gap-2">
+                                                                    <a href="<?= base_url('tenant/files/payment/' . (int)$p['id'] . '/preview') ?>" target="_blank" rel="noopener" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100">Lihat</a>
+                                                                    <a href="<?= base_url('tenant/files/payment/' . (int)$p['id']) ?>" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">Download</a>
+                                                                </div>
+                                                            <?php else: ?>
+                                                                <span class="text-slate-400">Belum ada berkas</span>
+                                                            <?php endif; ?>
                                                         </td>
                                                         <td class="px-4 py-2 text-center">
                                                             <?php if ($p['status'] === 'pending'): ?>
@@ -185,6 +169,9 @@
                     </div>
                 <?php endif; ?>
             </div>
+            <?php if ($bookingPager->getPageCount('tenantBookings') > 1): ?>
+                <div class="px-6 pb-6"><?= $bookingPager->links('tenantBookings') ?></div>
+            <?php endif; ?>
         </section>
     </main>
 
@@ -204,6 +191,11 @@
             <form action="<?= base_url('/tenant/payment/upload') ?>" method="POST" enctype="multipart/form-data" class="space-y-4">
                 <?= csrf_field() ?>
                 <input type="hidden" id="pay_booking_id" name="booking_id" required>
+
+                <div>
+                    <label for="period_month" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Periode Tagihan</label>
+                    <input type="month" id="period_month" name="period_month" required class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2 text-slate-800 text-sm">
+                </div>
 
                 <div>
                     <label for="amount" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Nominal Transfer (Rp)</label>
@@ -262,9 +254,15 @@
     </div>
 
     <script>
-        function openTerminationModal(b) {
-            document.getElementById('term_booking_id').value = b.id;
-            document.getElementById('modal-term-kost-title').innerText = 'Unit: ' + b.kost_name;
+        document.querySelectorAll('[data-termination-booking-id]').forEach(function(button) {
+            button.addEventListener('click', function() {
+                openTerminationModal(button.dataset.terminationBookingId, button.dataset.kostName);
+            });
+        });
+
+        function openTerminationModal(bookingId, kostName) {
+            document.getElementById('term_booking_id').value = bookingId;
+            document.getElementById('modal-term-kost-title').textContent = 'Unit: ' + kostName;
             document.getElementById('terminationModal').classList.remove('hidden');
         }
 
@@ -280,10 +278,17 @@
     </footer>
 
     <script>
-        function openPaymentModal(b) {
-            document.getElementById('pay_booking_id').value = b.id;
-            document.getElementById('amount').value = b.kost_price;
-            document.getElementById('modal-pay-kost-title').innerText = 'Unit: ' + b.kost_name;
+        document.querySelectorAll('[data-payment-booking-id]').forEach(function(button) {
+            button.addEventListener('click', function() {
+                openPaymentModal(button.dataset.paymentBookingId, button.dataset.kostPrice, button.dataset.kostName);
+            });
+        });
+
+        function openPaymentModal(bookingId, kostPrice, kostName) {
+            document.getElementById('pay_booking_id').value = bookingId;
+            document.getElementById('amount').value = kostPrice;
+            document.getElementById('period_month').value = new Date().toISOString().slice(0, 7);
+            document.getElementById('modal-pay-kost-title').textContent = 'Unit: ' + kostName;
             document.getElementById('paymentModal').classList.remove('hidden');
         }
 

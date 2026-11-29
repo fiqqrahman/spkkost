@@ -10,9 +10,13 @@ class PaymentModel extends Model
     protected $primaryKey       = 'id';
     protected $allowedFields    = [
         'booking_id',
+        'invoice_code',
+        'period_month',
         'amount',
         'proof_image',
         'payment_date',
+        'due_date',
+        'paid_at',
         'status',
         'note',
         'created_at',

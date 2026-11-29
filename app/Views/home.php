@@ -3,6 +3,10 @@
 <?php
 $campuses          = $campuses ?? [];
 $results           = $results ?? [];
+$mapLocations      = $mapLocations ?? [];
+$currentPage       = $currentPage ?? 1;
+$pageCount         = $pageCount ?? 1;
+$totalResults      = $totalResults ?? count($results);
 $selectedCampusId  = $selectedCampusId ?? 0;
 $currentCampus     = $currentCampus ?? null;
 $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
@@ -28,6 +32,26 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
             background: none;
             border: none;
         }
+
+        .leaflet-tooltip.kost-name-tooltip {
+            max-width: 180px;
+            overflow: hidden;
+            border: 1px solid #c7d2fe;
+            border-radius: 7px;
+            background: rgba(255, 255, 255, .96);
+            color: #312e81;
+            padding: 3px 7px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, .18);
+            font-size: 10px;
+            font-weight: 700;
+            line-height: 1.3;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .leaflet-tooltip-top.kost-name-tooltip::before {
+            border-top-color: #c7d2fe;
+        }
     </style>
 </head>
 
@@ -52,15 +76,9 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
                         <span class="text-slate-700 font-semibold"><?= esc(session()->get('username')) ?></span>
                         <span class="text-slate-400 font-normal">(<?= esc(session()->get('role')) ?>)</span>
                     </div>
-                    <?php if (session()->get('role') === 'tenant'): ?>
-                        <a href="<?= base_url('/tenant/dashboard') ?>" class="text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3.5 py-2 rounded-lg transition">
-                            Dashboard Saya
-                        </a>
-                    <?php else: ?>
-                        <a href="<?= base_url('/owner/dashboard') ?>" class="text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3.5 py-2 rounded-lg transition">
-                            Dashboard Pemilik
-                        </a>
-                    <?php endif; ?>
+                    <?php $roleDashboard = match (session()->get('role')) { 'tenant' => ['/tenant/dashboard', 'Dashboard Saya'], 'owner' => ['/owner/dashboard', 'Dashboard Pemilik'], 'association_admin' => ['/association/dashboard', 'Dashboard Asosiasi'], 'superadmin' => ['/superadmin/dashboard', 'Dashboard Superadmin'], default => ['/', 'Beranda'] }; ?>
+                    <a href="<?= base_url($roleDashboard[0]) ?>" class="text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3.5 py-2 rounded-lg transition"><?= esc($roleDashboard[1]) ?></a>
+                    <a href="<?= base_url('/account/profile') ?>" class="text-xs font-semibold text-slate-700 underline">Profil akun</a>
                     <form method="POST" action="<?= base_url('/logout') ?>">
                         <?= csrf_field() ?>
                         <button type="submit" class="text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3.5 py-2 rounded-lg transition">
@@ -153,9 +171,11 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
                 <div>
                     <h2 class="text-base font-bold text-slate-900 tracking-tight">Peringkat Hasil Pencarian</h2>
                     <p class="text-xs text-slate-500">Urutan kelayakan kost teratas</p>
+                    <p class="mt-1 text-[11px] text-slate-500">Kamar terpakai dihitung dari booking aktif yang sudah disetujui; pengajuan baru yang masih menunggu belum dihitung.</p>
+                    <p class="mt-1 text-[11px] text-amber-700">Label “Belum diverifikasi asosiasi” menandai listing lama yang data usahanya belum diperiksa asosiasi.</p>
                 </div>
                 <span class="text-xs font-semibold bg-white border border-slate-200 px-3 py-1 rounded-full text-slate-600">
-                    Total: <?= count($results) ?> Ditemukan
+                    Total: <?= (int)$totalResults ?> Ditemukan
                 </span>
             </div>
 
@@ -173,7 +193,7 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
                     </thead>
                     <tbody class="divide-y divide-slate-200 text-sm">
                         <?php if (!empty($results)): ?>
-                            <?php $rank = 1;
+                            <?php $rank = (($currentPage - 1) * 12) + 1;
                             foreach ($results as $row): ?>
                                 <tr class="hover:bg-slate-50 transition duration-150">
                                     <td class="px-6 py-4 text-center font-bold">
@@ -191,7 +211,17 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
                                             <?= ($row['is_full'] == 1) ?
                                                 '<span class="bg-rose-100 text-rose-700 border border-rose-200 px-2 py-0.5 rounded text-[10px] font-semibold">Penuh</span>' :
                                                 '<span class="bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded text-[10px] font-semibold">Tersedia</span>' ?>
+                                            <?php if (($row['owner_verification_status'] ?? '') === 'approved'): ?>
+                                                <span title="Data usaha pemilik sudah diperiksa asosiasi." class="bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded text-[10px] font-semibold">Terverifikasi asosiasi</span>
+                                            <?php else: ?>
+                                                <span title="Listing lama ini masih ditampilkan, tetapi data usaha pemilik belum diperiksa asosiasi." class="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded text-[10px] font-semibold">Belum diverifikasi asosiasi</span>
+                                            <?php endif; ?>
                                         </div>
+                                        <p class="mt-1.5 text-xs font-medium text-slate-600">
+                                            Kamar terpakai: <?= (int)($row['occupied_rooms'] ?? 0) ?> / <?= (int)($row['total_rooms'] ?? 1) ?>
+                                            <span class="mx-1 text-slate-300">·</span>
+                                            Tersisa: <span class="font-bold <?= (int)($row['available_rooms'] ?? 0) > 0 ? 'text-emerald-700' : 'text-rose-700' ?>"><?= (int)($row['available_rooms'] ?? 0) ?> kamar</span>
+                                        </p>
                                         <div class="flex flex-wrap gap-1.5 mt-2">
                                             <?php if (!empty($row['features'])): ?>
                                                 <?php foreach ($row['features'] as $feature): ?>
@@ -217,8 +247,7 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
                                                 Kamar Penuh
                                             </button>
                                         <?php else: ?>
-                                            <button type="button"
-                                                onclick='openBookingModal(<?= json_encode($row) ?>)'
+                                            <button type="button" data-booking-kost-id="<?= (int)$row['id'] ?>"
                                                 class="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3.5 py-1.5 rounded-lg transition shadow-xs cursor-pointer">
                                                 Ajukan Sewa
                                             </button>
@@ -235,6 +264,17 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
                     </tbody>
                 </table>
             </div>
+            <?php if ($pageCount > 1): ?>
+                <nav class="flex items-center justify-between gap-4 border-t border-slate-200 px-6 py-4" aria-label="Halaman rekomendasi">
+                    <?php if ($currentPage > 1): ?>
+                        <a class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" href="<?= current_url() . '?' . http_build_query(array_merge($_GET, ['page' => $currentPage - 1])) ?>">Sebelumnya</a>
+                    <?php else: ?><span></span><?php endif; ?>
+                    <span class="text-sm text-slate-500">Halaman <?= (int)$currentPage ?> dari <?= (int)$pageCount ?></span>
+                    <?php if ($currentPage < $pageCount): ?>
+                        <a class="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" href="<?= current_url() . '?' . http_build_query(array_merge($_GET, ['page' => $currentPage + 1])) ?>">Berikutnya</a>
+                    <?php else: ?><span></span><?php endif; ?>
+                </nav>
+            <?php endif; ?>
         </section>
     </main>
 
@@ -288,7 +328,10 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
         <button type="button" onclick="closePhotoPreview()" class="absolute top-4 right-4 z-10 rounded-full bg-white/10 px-4 py-2 text-3xl leading-none text-white hover:bg-white/20" aria-label="Tutup preview">&times;</button>
         <figure class="flex max-h-full max-w-full flex-col items-center gap-3">
             <img id="photoPreviewImage" src="" alt="" class="max-h-[82vh] max-w-[94vw] rounded-xl object-contain shadow-2xl">
-            <figcaption id="photoPreviewCaption" class="text-center text-sm font-medium text-white"></figcaption>
+            <div class="flex flex-wrap items-center justify-center gap-3">
+                <figcaption id="photoPreviewCaption" class="text-center text-sm font-medium text-white"></figcaption>
+                <a id="photoPreviewDownload" href="#" download class="rounded-lg border border-white/20 bg-white px-4 py-2 text-xs font-semibold text-indigo-800 shadow-sm transition hover:bg-indigo-50">Download foto</a>
+            </div>
         </figure>
     </div>
 
@@ -300,7 +343,14 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
 
     <script>
         const campusInfo = <?= json_encode($currentCampus, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
-        const kostLocations = <?= json_encode($results, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+        const kostLocations = <?= json_encode($mapLocations, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+
+        document.querySelectorAll('[data-booking-kost-id]').forEach(function(button) {
+            button.addEventListener('click', function() {
+                const kost = kostLocations.find(item => String(item.id) === button.dataset.bookingKostId);
+                if (kost) openBookingModal(kost);
+            });
+        });
 
         function closePhotoPreview() {
             const modal = document.getElementById('photoPreviewModal');
@@ -316,6 +366,9 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
             image.src = src;
             image.alt = caption;
             document.getElementById('photoPreviewCaption').textContent = caption;
+            const downloadLink = document.getElementById('photoPreviewDownload');
+            downloadLink.href = src;
+            downloadLink.download = decodeURIComponent(new URL(src, window.location.href).pathname.split('/').pop() || 'foto-kost');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
             document.body.classList.add('overflow-hidden');
@@ -379,6 +432,16 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
                             icon: kostCustomIcon
                         }).addTo(map);
 
+                        const nameLabel = document.createElement('span');
+                        nameLabel.textContent = kost.name || 'Kost';
+                        marker.bindTooltip(nameLabel, {
+                            permanent: true,
+                            direction: 'top',
+                            offset: [0, -12],
+                            opacity: 1,
+                            className: 'kost-name-tooltip'
+                        });
+
                         // Handling Parsing Gambar Safe-Fail
                         let photoList = [];
                         if (kost.images) {
@@ -394,9 +457,9 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
                         }
 
                         const popupContent = document.createElement('div');
-                        popupContent.className = 'text-slate-800 text-xs';
-                        popupContent.style.minWidth = '180px';
-                        popupContent.style.maxWidth = '220px';
+                        popupContent.className = 'space-y-2 text-slate-800 text-xs';
+                        popupContent.style.minWidth = '230px';
+                        popupContent.style.maxWidth = '280px';
 
                         const safePhotoNames = Array.isArray(photoList) ? photoList.filter(function(img) {
                             return typeof img === 'string' && /^[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(img);
@@ -404,7 +467,7 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
 
                         if (safePhotoNames.length > 0) {
                             const gallery = document.createElement('div');
-                            gallery.className = 'mb-2 grid grid-cols-2 gap-1.5';
+                            gallery.className = 'grid grid-cols-2 gap-1.5';
                             safePhotoNames.forEach(function(img, photoIndex) {
                                 const photoUrl = new URL(encodeURIComponent(img), baseUrlUploads).toString();
                                 const photoButton = document.createElement('button');
@@ -415,7 +478,7 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
                                 thumbnail.src = photoUrl;
                                 thumbnail.alt = 'Foto ' + (photoIndex + 1) + ' ' + (kost.name || 'kost');
                                 thumbnail.loading = 'lazy';
-                                thumbnail.className = 'h-14 w-full object-cover';
+                                thumbnail.className = 'h-16 w-full object-cover';
                                 photoButton.appendChild(thumbnail);
                                 photoButton.addEventListener('click', function() {
                                     openPhotoPreview(photoUrl, (kost.name || 'Foto kost') + ' · ' + (photoIndex + 1) + '/' + safePhotoNames.length);
@@ -425,15 +488,82 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
                             popupContent.appendChild(gallery);
                         }
 
+                        const header = document.createElement('div');
+                        header.className = 'flex items-start justify-between gap-2 border-b border-slate-200 pb-2';
                         const title = document.createElement('b');
-                        title.className = 'mb-1 block border-b border-slate-200 pb-1 text-sm text-indigo-700';
+                        title.className = 'text-sm font-bold leading-snug text-indigo-800';
                         title.textContent = kost.name || 'Kost';
-                        popupContent.appendChild(title);
+                        const rank = document.createElement('span');
+                        rank.className = 'shrink-0 rounded-full bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800';
+                        rank.textContent = '#' + (index + 1);
+                        header.append(title, rank);
+                        popupContent.appendChild(header);
 
-                        const details = document.createElement('div');
-                        details.className = 'text-slate-800';
-                        details.textContent = 'Rank #' + (index + 1) + ' · Jarak ' + kost.distance + ' Km · Skor ' + kost.final_score;
-                        popupContent.appendChild(details);
+                        const verification = document.createElement('div');
+                        verification.className = kost.owner_verification_status === 'approved'
+                            ? 'inline-flex rounded-full bg-indigo-50 px-2 py-1 text-[10px] font-semibold text-indigo-700'
+                            : 'inline-flex rounded-full bg-amber-50 px-2 py-1 text-[10px] font-semibold text-amber-800';
+                        verification.textContent = kost.owner_verification_status === 'approved'
+                            ? 'Usaha diverifikasi asosiasi'
+                            : 'Listing lama · belum diverifikasi asosiasi';
+                        popupContent.appendChild(verification);
+
+                        const metrics = document.createElement('div');
+                        metrics.className = 'grid grid-cols-2 gap-1.5';
+                        const totalRooms = Number(kost.total_rooms || 1);
+                        const occupiedRooms = Number(kost.occupied_rooms || 0);
+                        const availableRooms = Number(kost.available_rooms || 0);
+                        const distance = Number(kost.distance || 0);
+                        const metricItems = [
+                            ['Sewa / bulan', 'Rp ' + Number(kost.price || 0).toLocaleString('id-ID')],
+                            ['Kamar tersisa', availableRooms + ' dari ' + totalRooms, occupiedRooms + ' booking aktif'],
+                            ['Jarak kampus', distance.toFixed(2) + ' km'],
+                            ['Skor rekomendasi', String(kost.final_score ?? '-')]
+                        ];
+                        metricItems.forEach(function(item) {
+                            const box = document.createElement('div');
+                            box.className = 'rounded-lg bg-slate-50 p-2';
+                            const label = document.createElement('span');
+                            label.className = 'block text-[9px] font-semibold uppercase tracking-wide text-slate-500';
+                            label.textContent = item[0];
+                            const value = document.createElement('strong');
+                            value.className = 'mt-0.5 block text-[11px] text-slate-800';
+                            value.textContent = item[1];
+                            box.append(label, value);
+                            if (item[2]) {
+                                const note = document.createElement('span');
+                                note.className = 'mt-0.5 block text-[9px] text-slate-500';
+                                note.textContent = item[2];
+                                box.appendChild(note);
+                            }
+                            metrics.appendChild(box);
+                        });
+                        popupContent.appendChild(metrics);
+
+                        const features = Array.isArray(kost.feature_names) ? kost.feature_names.slice(0, 5) : [];
+                        if (features.length > 0) {
+                            const featureList = document.createElement('div');
+                            featureList.className = 'flex flex-wrap gap-1';
+                            features.forEach(function(featureName) {
+                                const badge = document.createElement('span');
+                                badge.className = 'rounded border border-slate-200 bg-white px-1.5 py-1 text-[9px] text-slate-600';
+                                badge.textContent = featureName;
+                                featureList.appendChild(badge);
+                            });
+                            popupContent.appendChild(featureList);
+                        }
+
+                        const bookingButton = document.createElement('button');
+                        bookingButton.type = 'button';
+                        bookingButton.className = kost.is_full === 1
+                            ? 'w-full cursor-not-allowed rounded-lg bg-slate-200 px-3 py-2 text-xs font-semibold text-slate-500'
+                            : 'w-full rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700';
+                        bookingButton.textContent = kost.is_full === 1 ? 'Kamar penuh' : 'Ajukan sewa kost ini';
+                        bookingButton.disabled = kost.is_full === 1;
+                        bookingButton.addEventListener('click', function() {
+                            openBookingModal(kost);
+                        });
+                        popupContent.appendChild(bookingButton);
 
                         marker.bindPopup(popupContent);
                     }

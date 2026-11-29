@@ -2,6 +2,8 @@
 <?php
 $myKosts          = $myKosts ?? [];
 $incomingBookings = $incomingBookings ?? [];
+$ownerVerification = $ownerVerification ?? null;
+$ownerVerified = ($ownerVerification['status'] ?? null) === 'approved';
 ?>
 <html lang="id">
 
@@ -30,48 +32,29 @@ $incomingBookings = $incomingBookings ?? [];
 
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col antialiased">
 
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-            <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-base shadow-sm">
-                    P
-                </div>
-                <div>
-                    <span class="font-bold text-slate-900 tracking-tight text-base block leading-none">Portal Pemilik Kost</span>
-                    <span class="text-[10px] text-slate-500 font-medium tracking-wider">Dashboard Mitra</span>
-                </div>
-            </div>
-
-            <div class="flex items-center gap-3">
-                <div class="hidden sm:flex items-center gap-2 bg-slate-100 border border-slate-200 px-3 py-1.5 rounded-lg text-xs">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                    <span class="text-slate-700 font-semibold"><?= esc(session()->get('username')) ?></span>
-                    <span class="text-slate-400 font-normal">(<?= esc(session()->get('email')) ?>)</span>
-                </div>
-                <a href="<?= base_url('/') ?>" class="text-xs font-semibold text-slate-700 hover:text-indigo-600 bg-slate-100 hover:bg-slate-200/70 border border-slate-200 px-3.5 py-2 rounded-lg transition">
-                    Beranda
-                </a>
-                <form method="POST" action="<?= base_url('/logout') ?>">
-                    <?= csrf_field() ?>
-                    <button type="submit" class="text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-3.5 py-2 rounded-lg transition">
-                        Keluar
-                    </button>
-                </form>
-            </div>
-        </div>
-    </header>
+    <?= view('partials/dashboard_header') ?>
 
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         <?php if (session()->getFlashdata('success')): ?>
             <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm p-4 rounded-xl font-medium flex items-center gap-2">
-                <span>✓</span> <?= session()->getFlashdata('success') ?>
+                <span>✓</span> <?= esc(session()->getFlashdata('success')) ?>
             </div>
         <?php endif; ?>
 
         <?php if (session()->getFlashdata('error')): ?>
             <div class="bg-rose-50 border border-rose-200 text-rose-800 text-sm p-4 rounded-xl font-medium flex items-center gap-2">
-                <span>⚠</span> <?= session()->getFlashdata('error') ?>
+                <span>⚠</span> <?= esc(session()->getFlashdata('error')) ?>
             </div>
+        <?php endif; ?>
+
+        <?php if (!$ownerVerified): ?>
+            <section class="rounded-xl border border-amber-300 bg-amber-50 p-5 text-amber-950">
+                <h2 class="font-bold">Verifikasi usaha kost diperlukan</h2>
+                <p class="mt-1 text-sm">Lengkapi pengajuan verifikasi agar bisa mendaftarkan kost baru.</p>
+                <a href="<?= base_url('/owner/verification') ?>" class="mt-3 inline-flex rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-800">Buka Verifikasi Owner</a>
+            </section>
+        <?php elseif ($ownerVerification): ?>
+            <div class="rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-sm font-semibold text-emerald-900">Usaha kost Anda sudah diverifikasi asosiasi.</div>
         <?php endif; ?>
 
         <section class="relative bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 text-white rounded-2xl p-8 sm:p-10 shadow-sm overflow-hidden border border-indigo-950">
@@ -89,6 +72,7 @@ $incomingBookings = $incomingBookings ?? [];
             </div>
         </section>
 
+        <?php if ($ownerVerified): ?>
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <section class="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4 flex flex-col justify-between h-full">
                 <div>
@@ -103,14 +87,21 @@ $incomingBookings = $incomingBookings ?? [];
                         <?= csrf_field() ?>
                         <div>
                             <label for="name" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Nama Kost</label>
-                            <input type="text" id="name" name="name" required placeholder="Contoh: Kost Kahayan Permai"
+                            <input type="text" id="name" name="name" required maxlength="150" value="<?= esc(old('name', '')) ?>" placeholder="Contoh: Kost Kahayan Permai"
                                 class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2 text-slate-800 text-sm focus:outline-none focus:border-indigo-600 focus:bg-white transition">
                         </div>
 
                         <div>
                             <label for="price" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Harga Sewa Bulanan (Rp)</label>
-                            <input type="number" id="price" name="price" required placeholder="Contoh: 850000" min="0"
+                            <input type="number" id="price" name="price" required value="<?= esc(old('price', '')) ?>" placeholder="Contoh: 850000" min="0"
                                 class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2 text-slate-800 text-sm focus:outline-none focus:border-indigo-600 focus:bg-white transition">
+                        </div>
+
+                        <div>
+                            <label for="total_rooms" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Jumlah Kamar Kost</label>
+                            <input type="number" id="total_rooms" name="total_rooms" required min="1" max="500" step="1" value="<?= esc(old('total_rooms', '')) ?>" placeholder="Contoh: 10"
+                                class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2 text-slate-800 text-sm focus:outline-none focus:border-indigo-600 focus:bg-white transition">
+                            <p class="mt-1 text-[11px] text-slate-500">Masukkan jumlah seluruh kamar yang disewakan (maksimal 500).</p>
                         </div>
 
                         <div>
@@ -144,8 +135,8 @@ $incomingBookings = $incomingBookings ?? [];
                             <input type="file" name="images[]" id="images" accept="image/*" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-slate-700 text-xs focus:outline-none transition" multiple required>
                         </div>
 
-                        <input type="hidden" id="latitude" name="latitude" required>
-                        <input type="hidden" id="longitude" name="longitude" required>
+                        <input type="hidden" id="latitude" name="latitude" required value="<?= esc(old('latitude', '')) ?>">
+                        <input type="hidden" id="longitude" name="longitude" required value="<?= esc(old('longitude', '')) ?>">
                     </form>
                 </div>
 
@@ -176,6 +167,7 @@ $incomingBookings = $incomingBookings ?? [];
                 </div>
             </section>
         </div>
+        <?php endif; ?>
 
         <section class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
             <div class="px-6 py-4 bg-slate-50/50 border-b border-slate-200 flex items-center justify-between">
@@ -228,7 +220,7 @@ $incomingBookings = $incomingBookings ?? [];
                                     </td>
                                     <td class="px-6 py-4 text-center whitespace-nowrap space-x-1.5">
                                         <button type="button"
-                                            onclick='openEditModal(<?= json_encode($kost) ?>)'
+                                            onclick='openEditModal(<?= esc(json_encode($kost, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT), 'attr') ?>)'
                                             class="inline-block text-xs font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition shadow-xs cursor-pointer">
                                             Edit
                                         </button>
@@ -258,6 +250,9 @@ $incomingBookings = $incomingBookings ?? [];
                 </table>
             </div>
         </section>
+        <?php if ($ownerPager !== null && $ownerPager->getPageCount('kostPage') > 1): ?>
+            <div class="px-6 py-4"><?= $ownerPager->links('kostPage') ?></div>
+        <?php endif; ?>
 
         <section class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
             <div class="px-6 py-4 bg-slate-50/50 border-b border-slate-200 flex items-center justify-between">
@@ -343,9 +338,14 @@ $incomingBookings = $incomingBookings ?? [];
                                                         <td class="px-4 py-2 text-slate-600"><?= esc($p['payment_date']) ?></td>
                                                         <td class="px-4 py-2 text-right font-bold text-slate-800">Rp <?= number_format($p['amount'], 0, ',', '.') ?></td>
                                                         <td class="px-4 py-2 text-center">
-                                                            <a href="<?= base_url('owner/files/payment/' . (int)$p['id']) ?>" class="text-indigo-600 underline font-semibold">
-                                                                Cek Resi
-                                                            </a>
+                                                            <?php if (!empty($p['proof_image'])): ?>
+                                                                <div class="flex flex-wrap items-center justify-center gap-2">
+                                                                    <a href="<?= base_url('owner/files/payment/' . (int)$p['id'] . '/preview') ?>" target="_blank" rel="noopener" class="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 font-semibold text-indigo-700 hover:bg-indigo-100">Lihat</a>
+                                                                    <a href="<?= base_url('owner/files/payment/' . (int)$p['id']) ?>" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">Download</a>
+                                                                </div>
+                                                            <?php else: ?>
+                                                                <span class="text-slate-400">Belum ada berkas</span>
+                                                            <?php endif; ?>
                                                         </td>
                                                         <td class="px-4 py-2 text-center">
                                                             <?php if ($p['status'] === 'pending'): ?>
@@ -387,6 +387,9 @@ $incomingBookings = $incomingBookings ?? [];
                     </div>
                 <?php endif; ?>
             </div>
+            <?php if (($bookingPager ?? null) !== null && $bookingPager->getPageCount('bookingPage') > 1): ?>
+                <div class="border-t border-slate-200 p-4"><?= $bookingPager->links('bookingPage') ?></div>
+            <?php endif; ?>
         </section>
     </main>
 
@@ -403,6 +406,11 @@ $incomingBookings = $incomingBookings ?? [];
                 <button type="button" onclick="closeEditModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold px-2 py-1 cursor-pointer">&times;</button>
             </div>
 
+            <section id="editPhotoGallery" class="hidden rounded-xl border border-slate-200 bg-slate-50 p-4">
+                <div class="mb-3"><h3 class="text-sm font-bold text-slate-900">Foto kost tersimpan</h3><p class="mt-1 text-xs text-slate-500">Pilih foto untuk melihat ukuran penuh atau mengunduhnya.</p></div>
+                <div id="editPhotoGrid" class="grid grid-cols-2 gap-3 sm:grid-cols-3"></div>
+            </section>
+
             <form id="editForm" method="POST" enctype="multipart/form-data" class="space-y-4">
                 <?= csrf_field() ?>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -413,6 +421,10 @@ $incomingBookings = $incomingBookings ?? [];
                     <div>
                         <label for="edit_price" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Harga Sewa Bulanan (Rp)</label>
                         <input type="number" id="edit_price" name="price" required min="0" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2 text-slate-800 text-sm focus:outline-none focus:border-indigo-600 focus:bg-white transition">
+                    </div>
+                    <div>
+                        <label for="edit_total_rooms" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">Jumlah Kamar Kost</label>
+                        <input type="number" id="edit_total_rooms" name="total_rooms" required min="1" max="500" step="1" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3.5 py-2 text-slate-800 text-sm focus:outline-none focus:border-indigo-600 focus:bg-white transition">
                     </div>
                 </div>
 
@@ -468,6 +480,17 @@ $incomingBookings = $incomingBookings ?? [];
         </div>
     </div>
 
+    <div id="kostPhotoPreview" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-950/90 p-4" role="dialog" aria-modal="true" aria-label="Preview foto kost" onclick="if (event.target === this) closeOwnerPhotoPreview()">
+        <button type="button" onclick="closeOwnerPhotoPreview()" class="absolute right-4 top-4 z-10 rounded-full bg-white/10 px-4 py-2 text-3xl leading-none text-white hover:bg-white/20" aria-label="Tutup preview">&times;</button>
+        <figure class="flex max-h-full max-w-full flex-col items-center gap-3">
+            <img id="ownerPhotoPreviewImage" src="" alt="" class="max-h-[82vh] max-w-[94vw] rounded-xl object-contain shadow-2xl">
+            <div class="flex flex-wrap items-center justify-center gap-3">
+                <figcaption id="ownerPhotoPreviewCaption" class="text-center text-sm font-medium text-white"></figcaption>
+                <a id="ownerPhotoPreviewDownload" href="#" download class="rounded-lg bg-white px-4 py-2 text-xs font-semibold text-indigo-800 shadow-sm hover:bg-indigo-50">Download foto</a>
+            </div>
+        </figure>
+    </div>
+
     <div id="rejectModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
         <div class="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-xl space-y-4 my-8">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -504,6 +527,7 @@ $incomingBookings = $incomingBookings ?? [];
     <script>
         const initialLat = -2.22623400;
         const initialLng = 113.92423100;
+        const kostUploadBaseUrl = '<?= base_url('uploads/kosts/') ?>';
         const map = L.map('map-picker').setView([initialLat, initialLng], 14);
 
         L.tileLayer('https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png', {
@@ -516,6 +540,20 @@ $incomingBookings = $incomingBookings ?? [];
         }, 300);
 
         let currentMarker = null;
+        const previousLatitude = <?= json_encode(old('latitude', '')) ?>;
+        const previousLongitude = <?= json_encode(old('longitude', '')) ?>;
+        if (previousLatitude !== '' && previousLongitude !== '') {
+            const restoredLat = parseFloat(previousLatitude);
+            const restoredLng = parseFloat(previousLongitude);
+            if (Number.isFinite(restoredLat) && Number.isFinite(restoredLng) && Math.abs(restoredLat) <= 90 && Math.abs(restoredLng) <= 180) {
+                currentMarker = L.marker([restoredLat, restoredLng]).addTo(map);
+                map.setView([restoredLat, restoredLng], 16);
+                document.getElementById('display-lat').textContent = restoredLat.toFixed(8);
+                document.getElementById('display-lng').textContent = restoredLng.toFixed(8);
+                document.getElementById('display-lat').className = 'text-indigo-600 font-bold';
+                document.getElementById('display-lng').className = 'text-indigo-600 font-bold';
+            }
+        }
         map.on('click', function(e) {
             const lat = e.latlng.lat;
             const lng = e.latlng.lng;
@@ -536,13 +574,73 @@ $incomingBookings = $incomingBookings ?? [];
         let editMap = null;
         let editMarker = null;
 
+        function renderEditPhotoGallery(kost) {
+            const gallery = document.getElementById('editPhotoGrid');
+            const wrapper = document.getElementById('editPhotoGallery');
+            gallery.replaceChildren();
+            let photos = kost.image || [];
+            if (typeof photos === 'string') {
+                try { photos = JSON.parse(photos); } catch (e) { photos = photos.split(',').map(name => name.trim()); }
+            }
+            if (!Array.isArray(photos)) photos = [];
+            photos = photos.filter(name => typeof name === 'string' && /^[A-Za-z0-9_-]+\.(?:jpe?g|png|webp)$/i.test(name)).slice(0, 5);
+            wrapper.classList.toggle('hidden', photos.length === 0);
+
+            photos.forEach((fileName, index) => {
+                const photoUrl = new URL(encodeURIComponent(fileName), kostUploadBaseUrl).toString();
+                const card = document.createElement('div');
+                card.className = 'overflow-hidden rounded-lg border border-slate-200 bg-white';
+                const previewButton = document.createElement('button');
+                previewButton.type = 'button';
+                previewButton.className = 'block w-full cursor-zoom-in';
+                previewButton.setAttribute('aria-label', 'Lihat foto kost ' + (index + 1));
+                const thumbnail = document.createElement('img');
+                thumbnail.src = photoUrl;
+                thumbnail.alt = 'Foto kost ' + (index + 1);
+                thumbnail.loading = 'lazy';
+                thumbnail.className = 'h-28 w-full object-cover';
+                previewButton.appendChild(thumbnail);
+                previewButton.addEventListener('click', () => openOwnerPhotoPreview(photoUrl, 'Foto kost ' + (index + 1)));
+                const download = document.createElement('a');
+                download.href = photoUrl;
+                download.download = fileName;
+                download.textContent = 'Download foto';
+                download.className = 'block border-t border-slate-100 px-3 py-2 text-center text-xs font-semibold text-indigo-700 hover:bg-indigo-50';
+                card.append(previewButton, download);
+                gallery.appendChild(card);
+            });
+        }
+
+        function openOwnerPhotoPreview(src, caption) {
+            const modal = document.getElementById('kostPhotoPreview');
+            document.getElementById('ownerPhotoPreviewImage').src = src;
+            document.getElementById('ownerPhotoPreviewImage').alt = caption;
+            document.getElementById('ownerPhotoPreviewCaption').textContent = caption;
+            const download = document.getElementById('ownerPhotoPreviewDownload');
+            download.href = src;
+            download.download = decodeURIComponent(new URL(src, window.location.href).pathname.split('/').pop() || 'foto-kost');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            document.body.classList.add('overflow-hidden');
+        }
+
+        function closeOwnerPhotoPreview() {
+            const modal = document.getElementById('kostPhotoPreview');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            document.getElementById('ownerPhotoPreviewImage').src = '';
+            document.body.classList.remove('overflow-hidden');
+        }
+
         function openEditModal(kost) {
             // 1. Isikan data properti ke input form
             document.getElementById('editForm').action = '<?= base_url('/owner/update/') ?>' + kost.id;
             document.getElementById('edit_name').value = kost.name;
             document.getElementById('edit_price').value = kost.price;
+            document.getElementById('edit_total_rooms').value = kost.total_rooms || 1;
             document.getElementById('edit_latitude').value = kost.latitude;
             document.getElementById('edit_longitude').value = kost.longitude;
+            renderEditPhotoGallery(kost);
 
             // 2. Centang checkbox fasilitas
             const selectedFeatures = kost.selected_features || [];

@@ -60,6 +60,10 @@ final class SawCalculator
                 'features'    => $alternative['feature_names'],
                 'is_full'     => (int) ($alternative['is_full'] ?? 0),
                 'images'      => json_decode($alternative['image'] ?? '[]', true),
+                'owner_verification_status' => $alternative['owner_verification_status'] ?? 'legacy_review',
+                'total_rooms' => (int) ($alternative['total_rooms'] ?? 1),
+                'occupied_rooms' => (int) ($alternative['occupied_rooms'] ?? 0),
+                'available_rooms' => (int) ($alternative['available_rooms'] ?? 0),
             ];
         }
 

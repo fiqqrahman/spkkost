@@ -94,7 +94,7 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
         </div>
     </header>
 
-    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+    <main class="flex-1 w-full max-w-[88rem] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
 
         <?php if (session()->getFlashdata('success')): ?>
             <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm p-4 rounded-xl font-medium flex items-center gap-2">
@@ -161,8 +161,8 @@ $selectedLifestyle = $selectedLifestyle ?? $lifestyle ?? 'default';
                 </div>
             </form>
 
-            <div class="relative">
-                <div id="map" class="h-96 rounded-xl border border-slate-200 shadow-inner z-10"></div>
+            <div class="relative -mx-2 sm:-mx-3">
+                <div id="map" class="h-[28rem] rounded-xl border border-slate-200 shadow-inner z-10 sm:h-[32rem] lg:h-[34rem] xl:h-[36rem]"></div>
             </div>
         </section>
 

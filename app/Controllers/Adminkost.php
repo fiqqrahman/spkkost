@@ -370,6 +370,7 @@ class Adminkost extends BaseController
         ));
         $uploadDirectory = ROOTPATH . 'public/uploads/kosts/';
         $oldImages       = $this->decodeKostImageNames($kost['image'] ?? null);
+        $incomingBytes   = 0;
         $transactionOpen = false;
 
         if (count($imageFiles) > self::MAX_KOST_IMAGES) {
